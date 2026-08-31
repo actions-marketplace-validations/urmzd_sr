@@ -25,6 +25,21 @@ packages:
   - path: "."
     version_files: [Cargo.toml]
     version_files_strict: false
-    hooks:
-      pre_release:
-        - "cargo test --workspace"
+    # Cross-platform binaries are built by the release.yml matrix (one per
+    # target) and consolidated into release-assets/ before sr runs. sr only
+    # uploads them — no `hooks.build` because the matrix can't run in one
+    # process.
+    artifacts:
+      - "release-assets/sr-x86_64-unknown-linux-gnu"
+      - "release-assets/sr-aarch64-unknown-linux-gnu"
+      - "release-assets/sr-x86_64-unknown-linux-musl"
+      - "release-assets/sr-aarch64-unknown-linux-musl"
+      - "release-assets/sr-x86_64-apple-darwin"
+      - "release-assets/sr-aarch64-apple-darwin"
+      - "release-assets/sr-x86_64-pc-windows-msvc.exe"
+    # Typed cargo publisher, iterated in `[workspace].members` order
+    # (sr-core before sr-cli). `check` probes crates.io; already-published
+    # versions are skipped, so re-runs are noops.
+    publish:
+      type: cargo
+      workspace: true

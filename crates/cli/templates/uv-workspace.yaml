@@ -1,0 +1,27 @@
+# uv Python workspace — every `[tool.uv.workspace].members` member
+# publishes at one shared version.
+#
+# Each release:
+#   - bumps root `pyproject.toml` and every member's pyproject.toml
+#   - rewrites those packages' versions in `uv.lock` and stages it — a plain
+#     TOML edit, so no `uv lock` and no network resolve at release time
+#   - resolves each member's wheel + sdist from the workspace-root `dist/`
+#     by filename (PEP 625 stem + version) and runs `uv publish <files>`
+#
+# Build artifacts must live under `<repo-root>/dist/` before `sr release` —
+# `uv build --all` puts them there. Run it in CI between `sr prepare` and
+# `sr release` (see `examples/ci/uv-workspace.yml`). Override the path with
+# `dist_dir:` if you build into a non-default location.
+
+git:
+  tag_prefix: "v"
+
+packages:
+  - path: .
+    version_files:
+      - pyproject.toml
+    stage_files:
+      - uv.lock
+    publish:
+      type: pypi
+      workspace: true

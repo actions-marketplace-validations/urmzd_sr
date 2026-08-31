@@ -1,1 +1,0 @@
-../crates/sr-cli/docs/migration.md

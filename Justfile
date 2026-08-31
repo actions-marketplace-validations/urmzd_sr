@@ -2,19 +2,24 @@ default: check
 
 init:
     rustup component add clippy rustfmt
-    cargo run -p sr-cli -- init --merge 2>/dev/null || cargo run -p sr-cli -- init
+    cargo run -p sr -- init
 
 install:
-    cargo install --path crates/sr-cli
+    cargo install --path crates/cli
 
 build:
     cargo build --workspace
 
 run *ARGS:
-    cargo run -p sr-cli -- {{ARGS}}
+    cargo run -p sr -- {{ARGS}}
 
 test:
     cargo test --workspace
+
+# Round-trip sr's offline lock rewrites against the real resolvers.
+# Needs cargo/uv/poetry/npm on PATH plus a network; missing tools skip.
+conformance:
+    cargo test -p sr-core --test lock_conformance -- --ignored --nocapture
 
 lint:
     cargo clippy --workspace -- -D warnings
@@ -27,10 +32,7 @@ check-fmt:
 
 publish:
     cargo publish -p sr-core --dry-run
-    cargo publish -p sr-git --dry-run
-    cargo publish -p sr-github --dry-run
-    cargo publish -p sr-ai --dry-run
-    cargo publish -p sr-cli --dry-run
+    cargo publish -p sr --dry-run
 
 record:
     teasr showme

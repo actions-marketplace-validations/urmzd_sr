@@ -1,5 +1,167 @@
 # Changelog
 
+## 9.0.0 (2026-07-31)
+
+### Breaking
+
+- **version-files**: sync lock files and internal deps offline (#30) ([d0573ee](https://github.com/urmzd/sr/commit/d0573ee187a71a0671a968a636f64db322132c62))
+
+[Full Changelog](https://github.com/urmzd/sr/compare/v8.1.0...v9.0.0)
+
+
+## 8.1.0 (2026-07-15)
+
+### Features
+
+- **release**: lock releases to a base ref commit (#29) ([aab933b](https://github.com/urmzd/sr/commit/aab933bdd90096e656b498093b9bd7eac2f8bc01))
+
+### Misc
+
+- bump GitHub Actions to Node 24 majors and switch app token to client-id ([8edb124](https://github.com/urmzd/sr/commit/8edb124aaf638025d8bfa0d189b28977c616b5ef))
+
+[Full Changelog](https://github.com/urmzd/sr/compare/v8.0.9...v8.1.0)
+
+
+## 8.0.9 (2026-06-03)
+
+### Bug Fixes
+
+- **publishers**: publish cargo workspace members in dependency order (#26) ([8e81978](https://github.com/urmzd/sr/commit/8e81978e6f7496d5eefe81119d63ab8eb086fd74))
+
+[Full Changelog](https://github.com/urmzd/sr/compare/v8.0.8...v8.0.9)
+
+
+## 8.0.8 (2026-04-28)
+
+### Bug Fixes
+
+- **action**: read full JSON output across multiple lines ([7a39c35](https://github.com/urmzd/sr/commit/7a39c35c2d2485500df90af0fcbd2b3355cb0bd2))
+
+### Misc
+
+- **readme**: normalize code-block spacing and dedent standalone action snippets ([f46a2f6](https://github.com/urmzd/sr/commit/f46a2f6e3f055738d334e61e665cab78668f4757))
+
+[Full Changelog](https://github.com/urmzd/sr/compare/v8.0.7...v8.0.8)
+
+
+## 8.0.7 (2026-04-25)
+
+### Bug Fixes
+
+- **docs**: repair broken ../ links and restore git.user precedence note ([7b33f21](https://github.com/urmzd/sr/commit/7b33f217c52bfd223d4b4be77eff59887b4bca3c))
+
+[Full Changelog](https://github.com/urmzd/sr/compare/v8.0.6...v8.0.7)
+
+
+## 8.0.6 (2026-04-20)
+
+### Bug Fixes
+
+- **docs**: expand 8.x migration guide with sr prepare patterns ([ce43546](https://github.com/urmzd/sr/commit/ce43546c1a81091983d5c953c58634dbc5002d96))
+
+[Full Changelog](https://github.com/urmzd/sr/compare/v8.0.5...v8.0.6)
+
+
+## 8.0.5 (2026-04-20)
+
+### Bug Fixes
+
+- **release**: bump version files before build so binaries embed correct version ([4344bb2](https://github.com/urmzd/sr/commit/4344bb2f802b9b6f4c8a4b099079a9278e159d73))
+
+[Full Changelog](https://github.com/urmzd/sr/compare/v8.0.4...v8.0.5)
+
+
+## 8.0.4 (2026-04-20)
+
+### Bug Fixes
+
+- **docs**: remove broken migration.md symlink ([8f011a1](https://github.com/urmzd/sr/commit/8f011a1bfc603ed9cc1ce08ebdd52218ca2aec73))
+
+[Full Changelog](https://github.com/urmzd/sr/compare/v8.0.3...v8.0.4)
+
+
+## 8.0.3 (2026-04-20)
+
+### Bug Fixes
+
+- **pypi**: resolve artifacts from shared dist root ([4cbbdc4](https://github.com/urmzd/sr/commit/4cbbdc4eedf6c0276c65be19dc43da63d247f5eb))
+
+### Misc
+
+- **readme**: update action usage to v8 (remove force/package/dry-run, literal paths, mode) ([634912f](https://github.com/urmzd/sr/commit/634912fa5acc303afa7be23b9e90669a3537ad43))
+
+[Full Changelog](https://github.com/urmzd/sr/compare/v8.0.2...v8.0.3)
+
+
+## 8.0.2 (2026-04-20)
+
+### Bug Fixes
+
+- **cli**: move sr init templates inside the crate ([4ed7484](https://github.com/urmzd/sr/commit/4ed74842b51c6aec5b40acf3f28daed034568566))
+
+[Full Changelog](https://github.com/urmzd/sr/compare/v8.0.1...v8.0.2)
+
+
+## 8.0.1 (2026-04-20)
+
+### Bug Fixes
+
+- **release**: switch to typed cargo publisher ([fe8599e](https://github.com/urmzd/sr/commit/fe8599efe8ef029813e566e36244cc3ad4c04ec3))
+
+[Full Changelog](https://github.com/urmzd/sr/compare/v8.0.0...v8.0.1)
+
+
+## 8.0.0 (2026-04-20)
+
+### Breaking
+
+- reconciler model — VCS is state, commits are diff, sr applies (#25) ([26da777](https://github.com/urmzd/sr/commit/26da7779213fc0a39026e17366a350ab61145fc9))
+
+### Bug Fixes
+
+- **release**: list artifact paths literally ([51084c0](https://github.com/urmzd/sr/commit/51084c097674f82302b2f50ab5ca8c1514020eb5))
+- **cli**: restore sr-cli package name ([91b3c47](https://github.com/urmzd/sr/commit/91b3c475181d389f4280173582746b8a9e040944))
+
+### Misc
+
+- **community**: add GitHub community-health files ([b78f225](https://github.com/urmzd/sr/commit/b78f225b30d588a3b6367e2a4ce8e1430885378d))
+- **fix**: standardize README format and fix contact email ([5c406dc](https://github.com/urmzd/sr/commit/5c406dcaef0cedb6c466821fc3eabd8cb893dafc))
+
+[Full Changelog](https://github.com/urmzd/sr/compare/v7.1.2...v8.0.0)
+
+
+## 7.1.2 (2026-04-19)
+
+### Bug Fixes
+
+- **core**: rewrite Cargo.lock workspace versions during bump ([d2b7582](https://github.com/urmzd/sr/commit/d2b7582a6ed50ec2e230d6e4d2a4b1f2e356fa96))
+
+### Misc
+
+- remove AI command references and --merge flag from sr skill ([66755ed](https://github.com/urmzd/sr/commit/66755ed4b95274ce4749644a2d3aa410a856752d))
+- clarify hooks lifecycle and add build strategy guide (#24) ([744c6c4](https://github.com/urmzd/sr/commit/744c6c4198c8e90b87d61c6df690a97d01f21f17))
+
+[Full Changelog](https://github.com/urmzd/sr/compare/v7.1.1...v7.1.2)
+
+
+## 7.1.1 (2026-04-19)
+
+### Refactoring
+
+- **core**: drop --force, warn-only reconciliation, consolidated release workflow (#23) ([408b072](https://github.com/urmzd/sr/commit/408b072e61e35326e517fd6f2550333acb47492c))
+
+[Full Changelog](https://github.com/urmzd/sr/compare/v7.1.0...v7.1.1)
+
+
+## 7.1.0 (2026-04-18)
+
+### Features
+
+- **core**: stage pipeline, build hooks, and release reconciliation (#22) ([7979d61](https://github.com/urmzd/sr/commit/7979d61be646a2d5051d17c2e8593ea47d8883d6))
+
+[Full Changelog](https://github.com/urmzd/sr/compare/v7.0.0...v7.1.0)
+
+
 ## 7.0.0 (2026-04-15)
 
 ### Breaking

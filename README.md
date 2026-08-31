@@ -14,37 +14,65 @@
 <p align="center">
   <a href="https://github.com/urmzd/sr/actions/workflows/ci.yml"><img src="https://github.com/urmzd/sr/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
   <a href="https://crates.io/crates/sr-cli"><img src="https://img.shields.io/crates/v/sr-cli" alt="crates.io"></a>
+  &nbsp;
+  <a href="LICENSE"><img src="https://img.shields.io/github/license/urmzd/sr" alt="License"></a>
 </p>
+
+## Contents
+
+- [Why?](#why)
+- [Quick Start](#quick-start)
+- [Installation](#installation)
+- [Prerequisites](#prerequisites)
+- [GitHub Enterprise Server (GHES)](#github-enterprise-server-ghes)
+- [Branch Protection](#branch-protection)
+- [Three verbs: plan, prepare, release](#three-verbs-plan-prepare-release)
+- [Publishers](#publishers)
+- [CLI Reference](#cli-reference)
+- [Configuration](#configuration)
+- [FAQ / Troubleshooting](#faq--troubleshooting)
+- [Architecture](#architecture)
+- [Design Philosophy](#design-philosophy)
+- [Development](#development)
+- [Contributing](#contributing)
+- [Agent Skill](#agent-skill)
+- [License](#license)
 
 ## Why?
 
-Most release tools require Node.js, a pile of plugins, and still only handle the tagging step. **sr** is a single static binary that handles everything:
+Most release tools require Node.js, a pile of plugins, and still only handle the tagging step. **sr** is a single static binary that treats releases as state to reconcile — declare desired state in `sr.yaml`, let commits describe the diff, apply.
 
-- **Automated releases** — bumps versions, generates changelogs, tags, and publishes GitHub releases
-- **Release channels** — named channels (canary, rc, stable) for trunk-based promotion
-- **Agent skill** — ships as a portable [Agent Skill](https://agentskills.io) for Claude Code, Gemini CLI, Cursor, and other AI tools
-- **Single static binary** — no runtime, no package manager, no async runtime
-- **Language-agnostic** — works with any project that uses git tags for versioning
-- **Zero-config defaults** — conventional commits + semver + GitHub releases out of the box
+- **Terraform-shaped verbs** — `sr plan` previews, `sr prepare` writes manifests + changelog, `sr release` applies. Idempotent; safe to re-run.
+- **Typed publishers** — built-in cargo / npm / docker / pypi / go. Each queries its registry before publishing, skips when already there.
+- **Workspace-aware** — cargo / npm / pnpm / yarn / uv monorepos publish every member in one go; one tag, one version.
+- **Release channels** — named channels (canary, rc, stable) for trunk-based promotion.
+- **Agent skill** — ships as a portable [Agent Skill](https://agentskills.io) for Claude Code, Gemini CLI, Cursor, and other AI tools.
+- **Single static binary** — no runtime, no plugins, no async runtime.
 
 ## Quick Start
 
 ```bash
-# Initialize config (creates sr.yaml)
+# Initialize config. Pass an example name to scaffold from a template.
 sr init
+sr init --list  # show bundled templates
+sr init pnpm-workspace  # write a specific example
 
-# Check status — version, unreleased commits, PRs
-sr status
+# Preview the next release (version, tag, resource diff)
+sr plan
+sr plan --format json
 
-# Execute the release
+# Bump manifest files + write changelog (no commit, no tag)
+sr prepare
+
+# Execute the release (bump if needed, commit, tag, push, release, publish)
 sr release
-
-# Preview without making changes
 sr release --dry-run
 
 # Set up shell completions (bash)
 sr completions bash >> ~/.bashrc
 ```
+
+Most users run just `sr release` in CI. Use `sr prepare` when you need pre-built artifacts to embed the new version — see [`examples/ci/`](examples/ci/).
 
 ## Installation
 
@@ -59,7 +87,7 @@ The installer automatically adds `~/.local/bin` to your `PATH` in your shell pro
 ### GitHub Action (recommended)
 
 ```yaml
-- uses: urmzd/sr@v7
+- uses: urmzd/sr@v8
   with:
     github-token: ${{ secrets.GITHUB_TOKEN }}
 ```
@@ -81,43 +109,43 @@ jobs:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
-      - uses: urmzd/sr@v7
+      - uses: urmzd/sr@v8
 ```
 
-Dry-run on pull requests:
+Plan-only on pull requests (preview the next version without cutting a release):
 
 ```yaml
-      - uses: urmzd/sr@v7
-        with:
-          dry-run: "true"
+- uses: urmzd/sr@v8
+  with:
+    mode: plan
 ```
 
 Use outputs in subsequent steps:
 
 ```yaml
-      - uses: urmzd/sr@v7
-        id: sr
-      - if: steps.sr.outputs.released == 'true'
-        run: echo "Released ${{ steps.sr.outputs.version }}"
+- uses: urmzd/sr@v8
+  id: sr
+- if: steps.sr.outputs.released == 'true'
+  run: echo "Released ${{ steps.sr.outputs.version }}"
 ```
 
 Verify the downloaded sr binary with a SHA256 checksum:
 
 ```yaml
-      - uses: urmzd/sr@v7
-        with:
-          sha256: "abc123..."
+- uses: urmzd/sr@v8
+  with:
+    sha256: "abc123..."
 ```
 
 For maximum security, pin the action to a full-length commit SHA:
 
 ```yaml
-      - uses: urmzd/sr@<commit-sha>
-        with:
-          sha256: "abc123..."
+- uses: urmzd/sr@<commit-sha>
+  with:
+    sha256: "abc123..."
 ```
 
-Manual re-trigger with `workflow_dispatch` (useful when a previous release partially failed):
+Manual re-trigger with `workflow_dispatch` (useful when a previous release partially failed — re-runs reconcile any missing state idempotently, no special flag needed):
 
 ```yaml
 name: Release
@@ -125,11 +153,6 @@ on:
   push:
     branches: [main]
   workflow_dispatch:
-    inputs:
-      force:
-        description: "Re-release the current tag"
-        type: boolean
-        default: false
 
 jobs:
   release:
@@ -140,27 +163,25 @@ jobs:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
-      - uses: urmzd/sr@v7
-        with:
-          force: ${{ github.event.inputs.force || 'false' }}
+      - uses: urmzd/sr@v8
 ```
 
 #### Inputs
 
 | Input | Description | Default |
 |-------|-------------|---------|
-| `dry-run` | Run `sr status` instead of `sr release` to preview without making changes | `false` |
-| `force` | Re-release the current tag (use when a previous release partially failed) | `false` |
+| `mode` | `plan` \| `prepare` \| `release`. Default `release`. | `release` |
+| `dry-run` | Deprecated alias for `mode: plan`. | `false` |
 | `github-token` | GitHub token for creating releases | `${{ github.token }}` |
 | `git-user-name` | Git author/committer name for the release commit and tag. Pass empty to let `sr.yaml` (`git.user.name`) or the repo's git config take over | `sr-releaser[bot]` |
 | `git-user-email` | Git author/committer email for the release commit and tag. Pass empty to let `sr.yaml` (`git.user.email`) or the repo's git config take over | `sr-releaser[bot]@users.noreply.github.com` |
-| `artifacts` | Glob patterns for artifact files to upload (space-separated) | `""` |
-| `package` | Target a specific monorepo package | `""` |
+| `artifacts` | Literal paths to artifact files to upload (space-separated) | `""` |
 | `channel` | Release channel (e.g. canary, rc, stable) | `""` |
 | `prerelease` | Pre-release identifier (e.g. alpha, beta, rc) | `""` |
-| `stage-files` | Additional file globs to stage in the release commit (space-separated) | `""` |
+| `stage-files` | Additional literal paths to stage in the release commit (space-separated) | `""` |
 | `sign-tags` | Sign tags with GPG/SSH | `false` |
 | `draft` | Create GitHub release as a draft | `false` |
+| `base-ref` | Commit to release (ref or SHA), locked at plan time so queued runs each release their own commit | `${{ github.sha }}` |
 | `sha256` | Expected SHA256 checksum of the sr binary (hex string) | `""` |
 
 #### Outputs
@@ -211,7 +232,7 @@ cargo install --path crates/sr-cli
 `sr release` calls the GitHub REST API directly — no external tools are needed. Authentication is via an environment variable:
 
 ```bash
-export GH_TOKEN=ghp_xxxxxxxxxxxx   # or GITHUB_TOKEN
+export GH_TOKEN=ghp_xxxxxxxxxxxx  # or GITHUB_TOKEN
 ```
 
 The GitHub Action sets this automatically via the `github-token` input. Dry-run mode (`sr release --dry-run`) works without a token.
@@ -292,74 +313,110 @@ jobs:
           fetch-depth: 0
           token: ${{ steps.app-token.outputs.token }}
 
-      - uses: urmzd/sr@v7
+      - uses: urmzd/sr@v8
         with:
           github-token: ${{ steps.app-token.outputs.token }}
 ```
 
-## Lifecycle Hooks
+## Three verbs: plan, prepare, release
 
-sr runs per-package hooks at key points in the release lifecycle. Each hook event is configured under `packages[].hooks` in `sr.yaml`:
+`sr` is a release-state reconciler, not a task runner. Three verbs:
+
+| Verb | Reads | Writes |
+|---|---|---|
+| `sr plan` | VCS + registries | — (preview only) |
+| `sr prepare` | config + commits | manifest files + changelog (no git) |
+| `sr release` | everything | commit, tag, push, release, upload, publish |
+
+sr does not run user shell commands. Artifact builds happen in CI between `sr prepare` and `sr release` so binaries / wheels / packed tarballs embed the newly-bumped version.
+
+### Single-job release
+
+For repos where `cargo publish` / `npm publish` builds and uploads internally, one verb is enough:
+
+```yaml
+- uses: urmzd/sr@v8
+```
+
+### Multi-platform binaries (prepare → build matrix → release)
+
+When you need pre-built binaries for multiple targets, split into three jobs:
+
+```yaml
+jobs:
+  prepare:
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.sr.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: urmzd/sr@v8
+        id: sr
+        with:
+          mode: prepare
+      - uses: actions/upload-artifact@v4
+        with:
+          name: prepared-manifests
+          path: "**/Cargo.toml CHANGELOG.md"
+
+  build:
+    needs: prepare
+    strategy:
+      matrix:
+        target: [x86_64-linux, aarch64-linux, x86_64-darwin, aarch64-darwin]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: prepared-manifests
+          path: .
+      - run: cargo build --release --target ${{ matrix.target }}
+      # Binary now has the correct version baked in from the bumped Cargo.toml.
+      - uses: actions/upload-artifact@v4
+
+  release:
+    needs: [prepare, build]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          path: .
+      - uses: urmzd/sr@v8
+```
+
+Full worked examples per ecosystem live in [`examples/ci/`](examples/ci/).
+
+## Publishers
+
+Every package's `publish:` is a typed variant — sr handles the registry check + publish command internally, so users never write shell.
 
 ```yaml
 packages:
   - path: .
-    hooks:
-      pre_release:
-        - "cargo test --workspace"
-      post_release:
-        - "./scripts/notify-slack.sh"
+    version_files: [Cargo.toml]
+    publish:
+      type: cargo  # cargo publish to crates.io
+
+  - path: packages/web
+    version_files: [packages/web/package.json]
+    publish:
+      type: npm  # npm publish; auto-detects pnpm / yarn
+      workspace: true  # pnpm publish -r / npm publish --workspaces
+
+  - path: services/api
+    publish:
+      type: docker
+      image: ghcr.io/urmzd/api
+      platforms: [linux/amd64, linux/arm64]
 ```
 
-**Available events:**
-
-| Event | When it runs |
-|-------|-------------|
-| `pre_release` | After version files are bumped, before git commit/tag (e.g. build with bumped versions) |
-| `post_release` | After GitHub release and artifact upload (e.g. publish to registry) |
-
-Release hooks receive `SR_VERSION` and `SR_TAG` environment variables.
-
-## Post-release Hooks
-
-`sr` outputs structured JSON to stdout, making it easy to trigger post-release actions.
-
-### GitHub Actions
-
-Use the action outputs to run steps conditionally:
-
-```yaml
-- uses: urmzd/sr@v7
-  id: sr
-- if: steps.sr.outputs.released == 'true'
-  run: ./deploy.sh ${{ steps.sr.outputs.version }}
-- if: steps.sr.outputs.released == 'true'
-  run: |
-    curl -X POST "$SLACK_WEBHOOK" \
-      -d "{\"text\": \"Released v${{ steps.sr.outputs.version }}\"}"
-```
-
-### CLI
-
-Pipe `sr release` output to downstream scripts:
-
-```bash
-# Extract the version
-VERSION=$(sr release | jq -r '.version')
-
-# Feed JSON into a custom script
-sr release | my-post-release-hook.sh
-
-# Publish to a package registry after release
-VERSION=$(sr release | jq -r '.version')
-if [ -n "$VERSION" ]; then
-  npm publish
-fi
-```
+Supported types: `cargo`, `npm`, `docker`, `pypi`, `go`, `custom`. Each publisher queries its registry's API to decide if work is needed (e.g. `GET https://crates.io/api/v1/crates/<name>/<version>` — 200 means already published, skip). Re-running `sr release` on an already-published package is a noop. See [`examples/`](examples/) for one complete config per ecosystem.
 
 ### JSON output schema
 
-`sr release` prints a JSON object to stdout on success:
+All three verbs emit the same flat JSON to stdout on success:
 
 ```json
 {
@@ -372,7 +429,7 @@ fi
 }
 ```
 
-All diagnostic messages go to stderr, so stdout is always clean JSON (or empty on exit code 2).
+`sr plan` additionally includes a `resources` array (Terraform-style resource diff). Diagnostic messages go to stderr; stdout is always clean JSON (or empty on exit code 2, "no releasable changes").
 
 ## CLI Reference
 
@@ -380,53 +437,47 @@ All diagnostic messages go to stderr, so stdout is always clean JSON (or empty o
 
 | Command | Description |
 |---------|-------------|
-| `sr release` | Execute a release (tag + GitHub release) |
-| `sr status` | Show branch, version, unreleased commits, and open PRs |
-| `sr config` | Validate and display resolved configuration |
-| `sr init` | Create default config file (`sr.yaml`) |
-| `sr completions` | Generate shell completions (bash, zsh, fish, powershell, elvish) |
-| `sr update` | Update sr to the latest version |
-| `sr migrate` | Show migration guide to the latest sr version |
+| `sr plan` | Preview the next release — version, tag, resource diff. No side effects. |
+| `sr prepare` | Bump version files + write changelog to disk. No commit, tag, or push. |
+| `sr release` | Execute the release — commit, tag, push, create GH release, upload, publish. Idempotent. |
+| `sr config` | Validate and display resolved configuration. |
+| `sr init [example]` | Create `sr.yaml`. Pass an example name to scaffold from a template (`sr init --list`). |
+| `sr completions` | Generate shell completions (bash, zsh, fish, powershell, elvish). |
+| `sr update` | Update sr to the latest version. |
+| `sr migrate` | Show migration guide. |
 
 ### Common flags
 
 ```bash
-sr release -p core              # target a specific monorepo package
-sr release -c canary            # release via named channel
-sr release --dry-run            # preview without making changes
-sr release --force              # re-release the current tag (for partial failure recovery)
-sr release --prerelease alpha   # produce pre-release versions (e.g. 1.2.0-alpha.1)
-sr release --sign-tags          # sign tags with GPG/SSH (git tag -s)
-sr release --draft              # create GitHub release as a draft
-sr release --artifacts "dist/*" # upload artifacts to the release
-sr release --stage-files Lock   # stage additional files in the release commit
-sr status --format json         # machine-readable status output
-sr status -p cli                # status for a specific package
-sr config --resolved            # show config with defaults applied
-sr init --force                 # overwrite existing config files
-sr completions bash             # generate Bash completions
+sr plan --format json  # machine-readable plan output
+sr prepare --prerelease alpha  # bump to a prerelease (1.2.0-alpha.1)
+sr release --dry-run  # preview without making changes
+sr release -c canary  # release via named channel
+sr release --prerelease rc  # produce 1.2.0-rc.1
+sr release --sign-tags  # sign tags with GPG/SSH (git tag -s)
+sr release --draft  # create GitHub release as a draft
+sr release --artifacts dist/app.tar.gz  # upload literal path as release asset
+sr release --stage-files Cargo.lock  # stage additional files in the release commit
+sr release --base-ref "$GITHUB_SHA"  # lock the release to a specific commit
+sr config --resolved  # show config with defaults applied
+sr init pnpm-workspace  # scaffold from a bundled example
+sr init --list  # list available examples
+sr init --force  # overwrite existing config
 ```
 
 ### Exit codes
 
 | Code | Meaning |
 |------|---------|
-| `0` | Success — a release was created (or dry-run completed). The released version is printed to stdout. |
-| `1` | Real error — configuration issue, git failure, VCS provider error, etc. |
+| `0` | Success. The planned/released metadata is printed to stdout as JSON. |
+| `1` | Real error — configuration issue, git failure, VCS provider error, publish failure, etc. |
 | `2` | No releasable changes — no new commits or no releasable commit types since the last tag. |
 
-### `--force` flag
+### Recovery from a broken release
 
-Use `--force` to re-run a release that partially failed (e.g. the tag was created but artifact upload failed). Force mode only works when HEAD is exactly at the latest tag — it re-executes the release pipeline for that tag without bumping the version.
+The pipeline is idempotent. Re-running `sr release` after any mid-flight failure picks up exactly where it left off — tag created but release object missing? The next run creates the release object and skips tag creation. Assets uploaded but publish failed? The next run skips the upload and retries the publish.
 
-```bash
-# Re-release the current tag after a partial failure
-sr release --force
-```
-
-Force mode will error if:
-- There are no tags yet (nothing to re-release)
-- HEAD is not at the latest tag (there are new commits — use a normal release instead)
+No state files, no local checkpoints. Actual state lives in git + GitHub + registries; sr reads and converges. See [Architecture](#architecture) for the reconciler contract.
 
 ## Configuration
 
@@ -449,6 +500,8 @@ The config has 6 top-level sections — `git`, `commit`, `changelog`, `channels`
 | `git.user.name` | `string?` | `null` | Git author/committer name for the release commit and tag. When unset, sr uses the repo's git config (or the env fallback `SR_GIT_USER_NAME`) |
 | `git.user.email` | `string?` | `null` | Git author/committer email. When unset, sr uses the repo's git config (or the env fallback `SR_GIT_USER_EMAIL`) |
 | `git.skip_patterns` | `string[]` | `["[skip release]", "[skip sr]"]` | Substrings that, when present in a commit message, exclude that commit from release planning and the changelog |
+
+Identity precedence: `--git-user-name` / `--git-user-email` flags > `git.user` in `sr.yaml` > `SR_GIT_USER_NAME` / `SR_GIT_USER_EMAIL` env > git's own resolution. sr passes the chosen identity via `git -c user.name=… -c user.email=…` per invocation, so persisted git config is never rewritten. `skip_patterns` is a plain substring match against the full commit message, so the token can live in the subject or the body.
 
 #### `commit`
 
@@ -488,16 +541,30 @@ The config has 6 top-level sections — `git`, `commit`, `changelog`, `channels`
 
 #### `packages`
 
+Monorepos list one entry per package. Every package shares the same global version — `packages[]` describes *where to write versions, what to upload, and how to publish*, not *how to version*.
+
 | Field | Type | Default | Description |
 |-------|------|---------|-------------|
-| `packages[].path` | `string` | — (required) | Directory path relative to repo root. Only commits touching this path trigger a release. Package name is derived from the path |
-| `packages[].tag_prefix` | `string?` | derived from path | Tag prefix override |
-| `packages[].independent` | `bool` | `true` | Independent versioning per package (`true`) vs. all packages sharing one version (`false`) |
-| `packages[].version_files` | `string[]` | `[]` | Manifest files to bump |
-| `packages[].artifacts` | `string[]` | `[]` | Glob patterns for files to upload to the GitHub release |
-| `packages[].stage_files` | `string[]` | `[]` | Additional file globs to stage in the release commit (e.g. `["Cargo.lock"]`) |
-| `packages[].hooks.pre_release` | `string[]` | `[]` | Commands to run after version bump, before git commit (e.g. build) |
-| `packages[].hooks.post_release` | `string[]` | `[]` | Commands to run after GitHub release and artifact upload (e.g. publish) |
+| `packages[].path` | `string` | — (required) | Directory path relative to repo root. Used for per-package changelog sections and as the working directory for typed publishers. |
+| `packages[].version_files` | `string[]` | `[]` (autodetected) | Manifest files to bump. **Literal paths, not globs.** |
+| `packages[].version_files_strict` | `bool` | `false` | Fail on unsupported version file formats. |
+| `packages[].stage_files` | `string[]` | `[]` | Additional literal paths to stage in the release commit (e.g. `["Cargo.lock"]`). |
+| `packages[].artifacts` | `string[]` | `[]` | Literal paths to files to upload as release assets. Every entry must exist on disk before the tag is created. |
+| `packages[].changelog` | `ChangelogConfig?` | inherits top-level | Changelog config override for this package. |
+| `packages[].publish` | `PublishConfig?` | `null` | Publish target. See [Publishers](#publishers). |
+
+#### `packages[].publish`
+
+Typed enum — pick the registry type and sr handles the check + publish command. No user shell required.
+
+| Type | Fields | Notes |
+|---|---|---|
+| `cargo` | `features: string[]`, `registry: string?`, `workspace: bool` | `cargo publish -p <name>`. `workspace: true` iterates `[workspace].members`. |
+| `npm` | `registry: string?`, `access: "public"\|"restricted"?`, `workspace: bool` | Auto-detects pnpm / yarn / npm by lockfile. `workspace: true` uses `pnpm publish -r` / `npm publish --workspaces` / `yarn workspaces foreach`. |
+| `docker` | `image: string`, `platforms: string[]`, `dockerfile: string?` | `docker buildx build --push` with multi-platform support. |
+| `pypi` | `repository: string?`, `workspace: bool`, `dist_dir: string?` | Auto-detects `uv` vs `twine`. `workspace: true` iterates `[tool.uv.workspace].members`; each member's wheel + sdist are resolved from `<package_path>/<dist_dir>` (default `dist/` — matches `uv build --all`). |
+| `go` | — | No-op. Go modules publish via git tag, which sr already cuts. |
+| `custom` | `command: string`, `check: string?`, `cwd: string?` | Escape hatch for registries without built-in support (helm, private Maven, etc.). |
 
 ### Example config
 
@@ -586,26 +653,16 @@ packages:
       - Cargo.toml
     stage_files:
       - Cargo.lock
-    artifacts:
-      - "target/release/sr-*"
-    hooks:
-      pre_release:
-        - cargo build --release
-      post_release:
-        - cargo publish
-
-# Monorepo packages (optional)
-# packages:
-#   - path: crates/core
-#     version_files:
-#       - crates/core/Cargo.toml
-#     stage_files:
-#       - crates/core/Cargo.lock
-#   - path: crates/cli
-#     tag_prefix: "cli-v"
-#     version_files:
-#       - crates/cli/Cargo.toml
+    # artifacts: literal paths, built in CI between `sr prepare` and `sr release`
+    # artifacts:
+    #   - release-assets/sr-x86_64-unknown-linux-musl
+    #   - release-assets/sr-aarch64-apple-darwin
+    publish:
+      type: cargo
+      workspace: true  # iterates every [workspace].members crate
 ```
+
+More complete examples (pnpm, uv, docker, multi-language, custom) live in [`examples/`](examples/).
 
 ### Supported version files
 
@@ -629,13 +686,15 @@ When bumping a workspace root, `sr` automatically finds and bumps all member man
 | **npm** | `workspaces` array in `package.json` | `workspaces` globs → member `package.json` files (skips members without `version`) |
 | **uv** | `[tool.uv.workspace]` with `members` | `tool.uv.workspace.members` globs → member `pyproject.toml` files (skips members without `version`) |
 
+Lock files and intra-workspace dependency requirements are kept in sync at the same time. `Cargo.lock`, `uv.lock`, `poetry.lock` and `package-lock.json` are rewritten in place and staged in the release commit; Cargo path deps (`{ path = ..., version = ... }`) and npm sibling ranges (`^1.0.0`) are retargeted so a major bump doesn't leave the workspace unresolvable. All of it is plain data editing — no `cargo update`, `uv lock`, `poetry lock` or `npm install`, and no network access. Registry entries and their hashes are untouched. See the [FAQ](docs/FAQ.md#does-updating-lock-files-need-a-network-resolve) for the exact matching rules and the format versions each rewrite is verified against.
+
 For example, a Cargo workspace only needs the root listed:
 
 ```yaml
 packages:
   - path: .
     version_files:
-      - Cargo.toml    # automatically bumps all workspace member Cargo.toml files
+      - Cargo.toml  # automatically bumps all workspace member Cargo.toml files
 ```
 
 ### Environment variables
@@ -645,6 +704,7 @@ packages:
 | `GH_TOKEN` / `GITHUB_TOKEN` | Release | GitHub API token for creating releases and uploading artifacts. Not needed for `--dry-run` |
 | `SR_GIT_USER_NAME` | Release | Fallback git author/committer name. Consulted only when neither `--git-user-name` nor `git.user.name` in `sr.yaml` is set |
 | `SR_GIT_USER_EMAIL` | Release | Fallback git author/committer email. Same precedence as `SR_GIT_USER_NAME` |
+| `SR_BASE_REF` | Plan / Prepare / Release | Fallback for `--base-ref`: the commit the release is locked to. Consulted only when the flag is not given; empty means lock to HEAD at plan time |
 | `SR_VERSION` | Release hooks | The new version string (e.g. `1.2.3`), set for `pre_release` and `post_release` hooks |
 | `SR_TAG` | Release hooks | The new tag name (e.g. `v1.2.3`), set for `pre_release` and `post_release` hooks |
 
@@ -749,18 +809,18 @@ changelog:
 
 ### Release execution order
 
-1. **Parse commits** — determine version bump from commits since last tag
-2. **Bump version files** — all configured `packages[].version_files` are updated on disk
-3. **Write changelog** — the changelog file is written (if configured)
-4. **Package `pre_release` hooks** — build or prepare artifacts with the bumped versions (e.g. `cargo build --release`)
-5. **Git commit** — version files + changelog + `stage_files` are staged and committed as `chore(release): <tag> [skip ci]`
+1. **Parse commits** — determine version bump from commits since the last tag
+2. **Bump version files** — every `packages[].version_files` entry across every package is rewritten on disk to the new version (workspace roots auto-expand to members)
+3. **Write changelog** — `changelog.file` is updated (if configured)
+4. **Validate artifacts** — every declared `artifacts` path must exist on disk (built in CI between `sr prepare` and `sr release`)
+5. **Git commit** — bumped manifests + changelog + `stage_files` are committed as `chore(release): <tag> [skip ci]`
 6. **Create and push tag** — annotated tag at HEAD (signed with GPG/SSH when `git.sign_tags: true`)
 7. **Create/update floating tag** (if `git.floating_tag: true`)
-8. **Create or update GitHub release** — uses PATCH to preserve existing assets on re-runs; supports `draft` mode
-9. **Upload artifacts** — MIME-type-aware uploads to the GitHub release (collected from all packages)
-10. **Package `post_release` hooks** — publish to registries, send notifications (e.g. `cargo publish`)
+8. **Create or update GitHub release** — PATCH-semantic update preserves existing assets on re-runs
+9. **Upload artifacts** — MIME-type-aware uploads to the GitHub release (aggregated from every package)
+10. **Publish** — typed publishers run per package; each queries its registry first and skips if already published
 
-Steps 6-9 are idempotent — re-running with `--force` will skip already-completed steps.
+Every stage's `is_complete` check reads external state (tag existence, release object, asset basenames, registry versions) and short-circuits when converged. Re-running a completed release is a full noop.
 
 ### Release channels
 
@@ -780,9 +840,9 @@ channels:
 ```
 
 ```bash
-sr release --channel canary     # 1.2.0-canary.1
-sr release --channel rc         # 1.2.0-rc.1
-sr release                      # 1.2.0 (stable, uses default channel)
+sr release --channel canary  # 1.2.0-canary.1
+sr release --channel rc  # 1.2.0-rc.1
+sr release  # 1.2.0 (stable, uses default channel)
 ```
 
 **Channel fields:**
@@ -819,33 +879,37 @@ Or via CLI: `sr release --prerelease alpha`
 
 ### Monorepo support
 
-For repositories containing multiple independently versioned packages, use the `packages` config:
+One tag, one version, every package. Multiple packages in `packages[]` share the same global version — each one's `version_files` are bumped in lockstep on release.
 
 ```yaml
 packages:
   - path: crates/core
-    version_files:
-      - crates/core/Cargo.toml
+    version_files: [crates/core/Cargo.toml]
+    publish:
+      type: cargo
+
   - path: crates/cli
-    tag_prefix: "cli-v"              # default: derived from path
-    version_files:
-      - crates/cli/Cargo.toml
-    stage_files:
-      - crates/cli/Cargo.lock
+    version_files: [crates/cli/Cargo.toml]
+    stage_files: [crates/cli/Cargo.lock]
+    publish:
+      type: cargo
 ```
 
-Each package is released independently — commits are filtered by path, so only changes touching a package's directory trigger its release. Tags are scoped per package (e.g. `core/v1.2.0`, `cli-v3.0.0`).
+For workspace-aware ecosystems, one entry at the root is enough — `sr` walks the workspace:
 
-Use `-p/--package` to target a specific package:
-
-```bash
-sr release -p core                # release only the core package
-sr status -p cli --format json    # preview next release for cli
+```yaml
+packages:
+  - path: .
+    version_files: [Cargo.toml]  # sr finds every [workspace].members crate
+    stage_files: [Cargo.lock]
+    publish:
+      type: cargo
+      workspace: true  # publishes every member
 ```
 
-All other config fields (`commit.types`, `channels`, etc.) are shared across all packages.
+Per-package changelog sections render automatically when more than one package has commits. The tag is always repo-wide (`git.tag_prefix` + semver); there are no per-package tags.
 
-When `packages` is empty or absent, `sr` behaves as a single-package tool.
+See [`examples/`](examples/) for cargo/npm/pnpm/uv workspace templates.
 
 ### Limitations
 
@@ -867,47 +931,6 @@ This means:
 
 If *all* commits since the last tag are non-conventional, sr exits with code 2 (no releasable changes).
 
-### Skipping individual commits
-
-Drop a skip token anywhere in a commit message to exclude it from release planning and the changelog:
-
-```
-feat: internal scratch work [skip release]
-```
-
-Out of the box, `[skip release]` and `[skip sr]` are recognized. Customize via `git.skip_patterns` in `sr.yaml`:
-
-```yaml
-git:
-  skip_patterns:
-    - "[skip release]"
-    - "[skip sr]"
-    - "DO-NOT-RELEASE"
-```
-
-Matching is a plain substring check against the full commit message, so the token can live in the subject or the body. sr also always filters its own `chore(release): …` commits regardless of configuration.
-
-### Overriding the commit/tag author
-
-By default sr uses whatever identity `git` resolves from its normal sources (`user.name` / `user.email` in the repo, `GIT_AUTHOR_*` env vars, etc.). To override without mutating the repo's git config, set either:
-
-```yaml
-# sr.yaml
-git:
-  user:
-    name: "sr-releaser[bot]"
-    email: "sr-releaser[bot]@users.noreply.github.com"
-```
-
-or pass the CLI flags on `sr release`:
-
-```bash
-sr release --git-user-name "sr-releaser[bot]" \
-           --git-user-email "sr-releaser[bot]@users.noreply.github.com"
-```
-
-Precedence is **CLI flag > `sr.yaml` > `SR_GIT_USER_NAME` / `SR_GIT_USER_EMAIL` env > git's own resolution**. sr passes the identity via `git -c user.name=… -c user.email=…` per invocation, so persisted config is never rewritten.
-
 ### How merge strategies affect sr
 
 sr reads the commit history from HEAD back to the latest tag. It doesn't care *how* commits landed on the branch — only what the commit messages say.
@@ -923,7 +946,7 @@ sr reads the commit history from HEAD back to the latest tag. It doesn't care *h
 
 ### `sr release` exits with code 2
 
-Exit code 2 means **no releasable commits** were found since the last tag. This is not an error — it means all commits since the last release are either non-bumping types (e.g. `chore`, `docs`, `ci`) or non-conventional messages that were skipped. To force a release anyway, use `sr release --force`.
+Exit code 2 means **no releasable commits** were found since the last tag. Not an error — all commits since the last release are non-bumping types (e.g. `chore`, `docs`, `ci`) or non-conventional messages. To force a release, push a `feat:`/`fix:`/`perf:`/`refactor:` commit (an empty commit works: `git commit --allow-empty -m "fix: trigger release"`).
 
 ### Changelog is not generated
 
@@ -936,15 +959,65 @@ changelog:
 
 ### Version files not updated
 
-Ensure your manifest files are listed in `packages[].version_files` and match a [supported format](#supported-version-files).
+Ensure your manifest files are listed in `packages[].version_files` and match a [supported format](#supported-version-files). Paths must be literal — no glob expansion.
 
 ### Tags are not signed
 
 Set `git.sign_tags: true` in `sr.yaml` or pass `--sign-tags`. You must have a GPG or SSH signing key configured in git (`git config user.signingkey`).
 
-### Migrating from v6.x
+### How do binaries get the correct version embedded?
 
-Run `sr migrate` to see the full migration guide, or read [migration.md](crates/sr-cli/docs/migration.md).
+Most build tools read the version from a manifest at compile time:
+- `cargo build` reads `CARGO_PKG_VERSION` from `Cargo.toml`
+- `npm pack` reads `package.json`
+- `uv build` reads `pyproject.toml`
+
+Run `sr prepare` **before** your build step so the bumped manifest is on disk when the build runs. Then `sr release` commits, tags, uploads, and publishes. See [examples/ci/cargo-multi-platform.yml](examples/ci/cargo-multi-platform.yml) for the three-job shape (prepare → matrix build → release).
+
+### Why doesn't sr run build commands itself?
+
+`sr` is a release-state reconciler, not a task runner. It writes versions, creates tags + releases, invokes typed registry publishers (`cargo publish`, `npm publish`, `docker buildx build --push`, `uv publish`). Running arbitrary shell commands is a CI concern — not sr's.
+
+The one escape hatch is `publish: custom`, which takes a shell command for registries without a built-in publisher (helm, private Maven, etc.).
+
+### Does updating lock files need a network resolve?
+
+No. After bumping the manifests, sr rewrites the affected entries in `Cargo.lock`, `uv.lock`, `poetry.lock` and `package-lock.json` in place — as TOML and JSON, never by invoking a resolver — then stages the lockfile in the release commit. It never shells out to `cargo update`, `uv lock`, `poetry lock` or `npm install`, so the release job needs no registry access and no repo needs a hook to keep its lockfile in sync.
+
+Only locally-sourced entries are touched:
+
+| Lock | Entries rewritten | Left alone |
+|---|---|---|
+| `Cargo.lock` | `[[package]]` with no `source` | anything with a `source` (registry deps) |
+| `uv.lock` | `[[package]]` whose `source` is `editable`, `virtual`, or `directory` | `registry` sources |
+| `poetry.lock` | `[[package]]` with `[package.source] type = "directory"` | registry and git sources; `content-hash` covers declared specs, not resolved versions |
+| `package-lock.json` | the root `version`, plus `packages` entries naming a workspace member | registry entries, integrity hashes, `link: true` pointers |
+
+`pnpm-lock.yaml` and `yarn.lock` need no sync at all: pnpm records workspace deps as `link:../core` and yarn omits members entirely, so neither stores a member version that a bump could invalidate.
+
+Intra-workspace pins don't go stale either, but each ecosystem gets there differently. uv drops the version specifier for anything resolved through `[tool.uv.sources]` with `workspace = true`, so nothing needs rewriting. Cargo and npm do enforce the requirement, so sr retargets it: a Cargo path dep carrying `{ path = ..., version = ... }` moves to the new version, and an npm sibling range moves from `^1.0.0` to `^2.0.0`. Ranges that stay satisfied (`>=1.0.0`), wildcards, and protocol specs (`workspace:*`, `file:../core`) are deliberately left alone.
+
+Because this reproduces a derived file, each rewrite is pinned to the format it was verified against — `Cargo.lock` v4, `uv.lock` v1 (revision 2), `poetry.lock` lock-version 2.x, `package-lock.json` v3. A newer structural version is refused outright rather than half-edited, because a partially-updated lock in a release commit is worse than a failed release.
+
+Those pins are held honest by a conformance suite (`just conformance`, also run weekly in CI) that builds a fixture, locks it with the real tool, bumps it with sr, re-locks, and requires the files be byte-identical. All four ecosystems pass, including a uv workspace with registry dependencies and environment markers.
+
+### Does sr support cross-compilation?
+
+Not directly. Run your matrix in CI between `sr prepare` and `sr release`. Every build job downloads the prepared manifests (via `actions/upload-artifact` + `download-artifact`), builds for its target platform with the correct version embedded, and uploads its binary. The release job then downloads everything and runs `sr release` to tag + upload. See [examples/ci/cargo-multi-platform.yml](examples/ci/cargo-multi-platform.yml).
+
+### What happens if a release fails mid-flight?
+
+Re-run `sr release`. Every stage has a strict `is_complete` check reading external state (tag exists? release object exists? assets uploaded? package on registry?). The pipeline picks up exactly where it left off. There's no state file to corrupt.
+
+### Monorepo with one release per package?
+
+Not supported. `sr` releases one tag per repo, one version across every package. Per-package tags (`core/v1.2.0`, `cli-v3.0.0`) are deliberately out of scope — that model is what changesets / Lerna are for.
+
+For workspace-aware ecosystems, declare one entry at the workspace root with `publish.workspace: true`; every member publishes at the shared version.
+
+### Migrating from v7.x
+
+Run `sr migrate` or read [migration.md](crates/cli/docs/migration.md). The v8 jump is breaking: `sr status` → `sr plan`; `packages[].independent` / `tag_prefix` / `hooks` are gone; `publish:` becomes a typed enum; globs in `artifacts`/`stage_files` become literal paths; `sr-manifest.json` is no longer produced.
 <!-- /fsrc -->
 
 ## Architecture
@@ -966,32 +1039,36 @@ Run `sr migrate` to see the full migration guide, or read [migration.md](crates/
 | `VcsProvider` | Remote release creation, updates, asset uploads, verification |
 | `CommitParser` | Raw commit to conventional commit |
 | `ChangelogFormatter` | Render changelog entries to text |
-| `ReleaseStrategy` | Orchestrate plan + execute |
+| `Publisher` | Registry-aware publish (cargo, npm, docker, pypi, go, custom) |
+| `ReleaseStrategy` | Orchestrate plan / prepare / release |
 
 ## Design Philosophy
 
-1. **Trunk-based flow** — releases happen from a single branch; no release branches.
-2. **Conventional commits as source of truth** — commit messages drive versioning.
-3. **Zero-config** — works out of the box with reasonable defaults.
-4. **Language-agnostic** — sr knows about git and semver, not about cargo or npm.
-5. **Skills-native** — AI assistants use sr through portable [Agent Skills](https://agentskills.io), not baked-in AI backends or protocol servers.
+1. **VCS is state, commits are the diff.** Current state lives in git + GitHub + registries — never in an sr-managed file. The commits since the last tag define what changes we want to release. `sr` applies the diff.
+2. **Reconciler, not task runner.** Every stage reads external state via `is_complete`, runs only when actual ≠ desired, and re-running a converged release is a noop. Partial failure recovery is automatic: re-run and `sr` picks up wherever reality diverges from the plan.
+3. **No user shell hooks.** `sr` does not run arbitrary pre/post/build commands. Builds belong in CI between `sr prepare` and `sr release`; publishing is handled by typed registry publishers. The only user-shell escape hatch is `publish: custom`.
+4. **Literal paths, not globs.** `artifacts`, `stage_files`, and `version_files` list exact filenames. Workspace member discovery inside Cargo.toml/package.json/pyproject.toml uses those tools' native manifest globs.
+5. **Trunk-based flow.** Releases happen from a single branch; no release branches.
+6. **Conventional commits as the versioning contract.** Commit messages drive the bump decision.
+7. **Language-agnostic at the core.** `sr` knows git and semver; registry specifics live in the typed publishers.
+8. **Skills-native.** AI assistants use sr through portable [Agent Skills](https://agentskills.io), not baked-in AI backends.
 
 ## Development
 
 ```bash
-cargo test --workspace    # run tests
+cargo test --workspace  # run tests
 cargo clippy --workspace  # lint
-cargo build               # build
+cargo build  # build
 ```
-
-## Agent Skill
-
-This project ships an [Agent Skill](https://github.com/vercel-labs/skills) for use with Claude Code, Cursor, and other compatible agents.
-
-Available as portable agent skills in [`skills/`](skills/).
-
-Once installed, use `/sr` to plan, dry-run, or execute releases from conventional commits.
 
 ## Contributing
 
 See [CONTRIBUTING.md](CONTRIBUTING.md) for development setup, code style, and PR guidelines.
+
+## Agent Skill
+
+This repo's conventions are available as portable agent skills in [`skills/`](skills/). Once installed, use `/sr` to plan, dry-run, or execute releases from conventional commits.
+
+## License
+
+[Apache-2.0](LICENSE)
