@@ -8,6 +8,7 @@ use std::fs;
 use std::path::Path;
 
 use super::{Stage, StageContext};
+use crate::changelog::{added_entry, opens_release, release_marker, split_header};
 use crate::error::ReleaseError;
 use crate::version_files::{
     bump_version_file, discover_lock_files, is_supported_version_file, sync_lock_files,
@@ -109,18 +110,25 @@ impl Stage for Bump {
             } else {
                 String::new()
             };
-            let new_content = if existing.is_empty() {
-                format!("# Changelog\n\n{}\n", ctx.changelog_body)
-            } else {
-                match existing.find("\n\n") {
-                    Some(pos) => {
-                        let (header, rest) = existing.split_at(pos);
-                        format!("{header}\n\n{}\n{rest}", ctx.changelog_body)
-                    }
-                    None => format!("{existing}\n\n{}\n", ctx.changelog_body),
-                }
-            };
-            fs::write(path, new_content).map_err(|e| ReleaseError::Changelog(e.to_string()))?;
+            let (header, rest) = split_header(&existing);
+            let top = rest.trim_start().lines().next().unwrap_or_default();
+            // Keep the exact bytes shipped by prepare, including for a
+            // custom template or a date change between jobs. Also recognize
+            // the built-in heading in artifacts produced before the marker.
+            if !opens_release(top, ctx.version_str) {
+                let header = if header.is_empty() {
+                    "# Changelog"
+                } else {
+                    header
+                };
+                let marker = release_marker(ctx.version_str);
+                let restored = unlanded_entries(ctx, cf, &existing)?;
+                let new_content = format!(
+                    "{header}\n\n{marker}\n{}\n{restored}{rest}",
+                    ctx.changelog_body
+                );
+                fs::write(path, new_content).map_err(|e| ReleaseError::Changelog(e.to_string()))?;
+            }
         }
 
         // Changelog file is staged first so tests and diffs see a stable order.
@@ -132,4 +140,49 @@ impl Stage for Bump {
         ctx.bumped_files = ordered;
         Ok(())
     }
+}
+
+/// Changelog entries for earlier releases whose commit never reached the
+/// branch, read from their tags and ready to insert below the new entry.
+///
+/// [`super::push::PushCommit`] skips the branch push when the branch has
+/// moved on, which would otherwise leave that release out of the changelog
+/// for good. An entry that cannot be read is reported and skipped: a gap in
+/// the changelog is not worth failing a release.
+fn unlanded_entries(
+    ctx: &StageContext<'_>,
+    changelog_file: &str,
+    existing: &str,
+) -> Result<String, ReleaseError> {
+    let mut entries = String::new();
+    let releases = ctx
+        .git
+        .unlanded_releases(&ctx.config.git.tag_prefix, &ctx.plan.base_sha)?;
+    for tag in releases {
+        let version = tag.version.to_string();
+        if tag.version >= ctx.plan.next_version
+            || existing.lines().any(|line| opens_release(line, &version))
+        {
+            continue;
+        }
+        let Some(released) = ctx.git.read_file_at(&tag.sha, changelog_file)? else {
+            continue;
+        };
+        let base = ctx
+            .git
+            .read_file_at(&format!("{}^", tag.sha), changelog_file)?
+            .unwrap_or_default();
+        match added_entry(&released, &base, &version) {
+            Some(entry) => {
+                eprintln!("Restored the {} changelog entry from its tag", tag.name);
+                entries.push_str(&format!("\n\n{}\n{entry}\n", release_marker(&version)));
+            }
+            None => eprintln!(
+                "warning: cannot find the {} entry in {changelog_file} at its tag; \
+                 the changelog will not list that release",
+                tag.name
+            ),
+        }
+    }
+    Ok(entries)
 }

@@ -1,5 +1,119 @@
 # Changelog
 
+<!-- sr:release 9.0.9 -->
+## 9.0.9 (2026-12-25)
+
+### Bug Fixes
+
+- **release**: restore changelog entries whose commit never reached the branch (#53) ([99e42a4](https://github.com/urmzd/sr/commit/99e42a4e5c848e1bb83a21525b943e9c12f79831))
+
+### Misc
+
+- update crate guides for the current release workflow (#51) ([c84ffdc](https://github.com/urmzd/sr/commit/c84ffdc6f04029b49360ae2498f1e098f88ad23d))
+- use anyshot, the new tool names (#50) ([8507dc5](https://github.com/urmzd/sr/commit/8507dc5f7250973c3836566e6d045d35be457cfb))
+
+[Full Changelog](https://github.com/urmzd/sr/compare/v9.0.8...v9.0.9)
+
+
+<!-- sr:release 9.0.8 -->
+## 9.0.8 (2026-12-12)
+
+### Bug Fixes
+
+- **github**: retry creating a release, and find drafts by tag (#49) ([4e141e8](https://github.com/urmzd/sr/commit/4e141e8a8ca6d5d50c1db64faec7344c2cb071e4))
+
+[Full Changelog](https://github.com/urmzd/sr/compare/v9.0.7...v9.0.8)
+
+
+<!-- sr:release 9.0.7 -->
+## 9.0.7 (2026-12-04)
+
+### Bug Fixes
+
+- **release**: resume a release from the commit below its release commit (#48) ([7aa27c8](https://github.com/urmzd/sr/commit/7aa27c85a0e52a7602ecd8b861d84d1b9c1f4ef5))
+
+### Misc
+
+- **release**: pin actions and keep caches out of the publishing job (#47) ([a10ff66](https://github.com/urmzd/sr/commit/a10ff667ece096aef17f002adc24036d4d8eb649))
+- **examples**: publish with trusted publishing, not stored registry tokens (#46) ([de9334c](https://github.com/urmzd/sr/commit/de9334c7cea9bd770a6a64edc8a48562b3c37f81))
+- **showcase**: legible hero and dark-mode card image (#45) ([4dc64f2](https://github.com/urmzd/sr/commit/4dc64f235d47a4e277d5e8837aae42d16a46b2b0))
+- **showcase**: replace sr commit demo with sr plan (#44) ([ba6b8d5](https://github.com/urmzd/sr/commit/ba6b8d54cdc978bac622e688424e063c066bd434))
+
+[Full Changelog](https://github.com/urmzd/sr/compare/v9.0.6...v9.0.7)
+
+
+## 9.0.6 (2026-11-22)
+
+### Bug Fixes
+
+- **action**: authenticate the release lookup (#43) ([24b3538](https://github.com/urmzd/sr/commit/24b353866cecc6a5f9a5ebf20a06cba662c2b742))
+
+### Misc
+
+- move docs into the scaffold-docs layout (#42) ([b5dc28b](https://github.com/urmzd/sr/commit/b5dc28ba3cff594b71c971898317f2c1fc38e06f))
+- **deps**: bump actions/checkout from 6 to 7 (#38) ([b91cc9d](https://github.com/urmzd/sr/commit/b91cc9dece32b1ae3895318e2b148f009c356609))
+
+[Full Changelog](https://github.com/urmzd/sr/compare/v9.0.5...v9.0.6)
+
+
+## 9.0.5 (2026-10-29)
+
+### Bug Fixes
+
+- **deps**: replace serde_yaml_ng with maintained serde_norway (#41) ([d5a8913](https://github.com/urmzd/sr/commit/d5a891329c4a0da6f3f441cf85d5bbc68fe1f4b3))
+
+[Full Changelog](https://github.com/urmzd/sr/compare/v9.0.4...v9.0.5)
+
+
+## 9.0.4 (2026-10-29)
+
+### Bug Fixes
+
+- **deps**: patch vulnerable dependencies (#40) ([7e46e9e](https://github.com/urmzd/sr/commit/7e46e9eb1464fef248fdbfe2c37fe3cb4bfd59e1))
+
+### Misc
+
+- move docs into the scaffold-docs layout (#39) ([11073fe](https://github.com/urmzd/sr/commit/11073fe25b5050616e5206c2c0ddcd9c5cb42327))
+- **faq**: use absolute links so the README embed resolves ([f40298f](https://github.com/urmzd/sr/commit/f40298faecbe705e09f992156f0d78b757b52895))
+- align README with standalone structure ([917d7f2](https://github.com/urmzd/sr/commit/917d7f263134a164c8df76e4556437e267f0854b))
+
+[Full Changelog](https://github.com/urmzd/sr/compare/v9.0.3...v9.0.4)
+
+
+## 9.0.3 (2026-10-15)
+
+### Bug Fixes
+
+- **git**: match exact remote release tag refs (#36) ([b47152e](https://github.com/urmzd/sr/commit/b47152e63fa597af3ee8e5f4e8085d34aea36fac))
+
+### Misc
+
+- **deps**: bump actions/setup-node from 6 to 7 (#31) ([b5db43e](https://github.com/urmzd/sr/commit/b5db43e7903ff042f1643c222e6dbab6de3a02f2))
+- **deps**: bump actions/checkout from 6 to 7 (#28) ([f3b01a9](https://github.com/urmzd/sr/commit/f3b01a9678075e988ffc1bd2de852c3cd92a6c28))
+- **release**: skip builds when prepare has no releasable changes (#35) ([41e93cb](https://github.com/urmzd/sr/commit/41e93cb2566634aed740e52ac8b3c367c9e0e986))
+- **release**: read the sr-releaser key from the release environment (#33) ([6898a61](https://github.com/urmzd/sr/commit/6898a6110b03239a381aa226b6252c7209bf4c80))
+
+[Full Changelog](https://github.com/urmzd/sr/compare/v9.0.2...v9.0.3)
+
+
+## 9.0.2 (2026-10-10)
+
+### Bug Fixes
+
+- **release**: resume a tagged release whose publish or upload never finished (#34) ([3b8f4b6](https://github.com/urmzd/sr/commit/3b8f4b625d8b37c1b09f9f00a80be548009adb77))
+
+[Full Changelog](https://github.com/urmzd/sr/compare/v9.0.1...v9.0.2)
+
+
+## 9.0.1 (2026-10-09)
+
+### Bug Fixes
+
+- **release**: keep publisher output off stdout so action JSON parsing works (#32) ([72fcfd0](https://github.com/urmzd/sr/commit/72fcfd0c42a65a597632a5ca15c2a182903b0286))
+
+[Full Changelog](https://github.com/urmzd/sr/compare/v9.0.0...v9.0.1)
+
+
 ## 9.0.0 (2026-07-31)
 
 ### Breaking
